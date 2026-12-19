@@ -1,4 +1,5 @@
 """Message parser for Hargassner telnet protocol."""
+
 from __future__ import annotations
 
 import logging
@@ -129,7 +130,9 @@ class HargassnerMessageParser:
                     index=param_id,
                     unit=param_unit if param_unit else None,
                     is_digital=False,
-                    description=definitions.parameter_descriptions.get(param_name, param_name),
+                    description=definitions.parameter_descriptions.get(
+                        param_name, param_name
+                    ),
                 )
 
                 analog_count = max(analog_count, param_id + 1)
@@ -148,7 +151,9 @@ class HargassnerMessageParser:
                     index=digital_offset + param_id,
                     is_digital=True,
                     bit_mask=1 << param_bit,
-                    description=definitions.parameter_descriptions.get(param_name, param_name),
+                    description=definitions.parameter_descriptions.get(
+                        param_name, param_name
+                    ),
                 )
 
                 digital_count = max(digital_count, param_id + 1)

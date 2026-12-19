@@ -1,4 +1,5 @@
 """Sensor platform for Hargassner Pellet Boiler."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -73,7 +74,9 @@ async def async_setup_entry(
 
     # Connection and calculated energy are integration-level entities.
     entities: list[SensorEntity] = [
-        HargassnerConnectionSensor(coordinator, entry, language, definitions=definitions),
+        HargassnerConnectionSensor(
+            coordinator, entry, language, definitions=definitions
+        ),
         HargassnerEnergySensor(coordinator, entry, language, definitions=definitions),
     ]
 
@@ -81,29 +84,38 @@ async def async_setup_entry(
     for key, description in definitions.parameter_descriptions.items():
         sensor_type = description.get("sensor_type", "parameter")
         if sensor_type == "boiler_state":
-            entities.append(HargassnerStateSensor(
-                coordinator, entry, language, key, definitions=definitions
-            ))
+            entities.append(
+                HargassnerStateSensor(
+                    coordinator, entry, language, key, definitions=definitions
+                )
+            )
         elif sensor_type == "error":
-            entities.append(HargassnerErrorSensor(
-                coordinator, entry, language, key, definitions=definitions
-            ))
+            entities.append(
+                HargassnerErrorSensor(
+                    coordinator, entry, language, key, definitions=definitions
+                )
+            )
         elif sensor_type != "parameter":
-            raise ValueError(f"Unknown sensor_type {sensor_type!r} for parameter {key!r}")
+            raise ValueError(
+                f"Unknown sensor_type {sensor_type!r} for parameter {key!r}"
+            )
 
     if sensor_set == SENSOR_SET_FULL:
         # Preserve FULL parameter entities, including their existing unique IDs.
-        parameter_keys = [p.name for p in coordinator.telnet_client._parser.parameters]
+        parameter_keys = list(coordinator.telnet_client.parameter_names)
     else:
         parameter_keys = [
-            key for key, description in definitions.parameter_descriptions.items()
+            key
+            for key, description in definitions.parameter_descriptions.items()
             if description.get("standard", False)
         ]
 
     for key in parameter_keys:
-        entities.append(HargassnerParameterSensor(coordinator, entry, key, definitions=definitions))
+        entities.append(
+            HargassnerParameterSensor(coordinator, entry, key, definitions=definitions)
+        )
 
-    entity_ids = [entity._attr_unique_id for entity in entities]
+    entity_ids = [entity.unique_id for entity in entities]
     if len(entity_ids) != len(set(entity_ids)):
         raise ValueError(
             "Firmware sensor metadata produces duplicate entity IDs; "
@@ -116,6 +128,8 @@ class HargassnerBaseSensor(CoordinatorEntity, SensorEntity):
     """Base class for Hargassner sensors."""
 
     _attr_has_entity_name = True
+    _attr_state_class: SensorStateClass | None
+    coordinator: HargassnerDataUpdateCoordinator
 
     def __init__(
         self,
@@ -127,8 +141,10 @@ class HargassnerBaseSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._entry = entry
         # Resolve per boiler, so multiple firmware versions can coexist.
-        self._definitions = definitions if definitions is not None else get_firmware_definitions(
-            entry.data.get(CONF_FIRMWARE, "V14_1HAR_q1")
+        self._definitions = (
+            definitions
+            if definitions is not None
+            else get_firmware_definitions(entry.data.get(CONF_FIRMWARE, "V14_1HAR_q1"))
         )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -138,30 +154,6 @@ class HargassnerBaseSensor(CoordinatorEntity, SensorEntity):
             sw_version=entry.data.get("firmware", "Unknown"),
             configuration_url=f"http://{entry.data.get('host', '')}",
         )
-
-    def _configure_parameter_enum(self, key: str, language: str) -> None:
-        """Build entity-local options from a parameter's firmware enum mapping."""
-        self._enum_language = language.lower()
-        self._enum_labels = self._definitions.parameter_descriptions.get(key, {}).get("enum")
-        if self._enum_labels is not None:
-            # Deduplicate labels; multiple wire values may describe the same state.
-            self._attr_options = list(
-                dict.fromkeys(
-                    labels.get(self._enum_language, labels["en"])
-                    for labels in self._enum_labels.values()
-                )
-            )
-            self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_state_class = None
-
-    def _parameter_enum_value(self, value: Any) -> str:
-        """Translate a wire value, retaining unknown states as valid enum options."""
-        labels = self._enum_labels.get(value, {})
-        fallback = "Unbekannt" if self._enum_language == "de" else "Unknown"
-        label = labels.get(self._enum_language, labels.get("en", fallback))
-        if label not in self._attr_options:
-            self._attr_options.append(label)
-        return label
 
 
 class HargassnerConnectionSensor(HargassnerBaseSensor):
@@ -238,21 +230,46 @@ class HargassnerParameterSensor(HargassnerBaseSensor):
         self._language = (language or entry.data.get(CONF_LANGUAGE, "EN")).lower()
         self._description = self._definitions.parameter_descriptions.get(param_key, {})
         self._sensor_type = self._description.get("sensor_type", "parameter")
-        self._attr_name = self._description.get(
-            self._language, self._description.get("en", param_key)
+        english_name = self._description.get("en", param_key)
+        self._attr_name = (
+            self._description.get("de", english_name)
+            if self._language == "de"
+            else english_name
         )
         self._attr_unique_id = f"{entry.entry_id}_{param_key}"
-        self._attr_device_class = self._description.get("device_class")
-        self._attr_state_class = self._description.get("state_class")
+        device_class = self._description.get("device_class")
+        self._attr_device_class = (
+            SensorDeviceClass(device_class) if device_class is not None else None
+        )
+        state_class = self._description.get("state_class")
+        self._attr_state_class = (
+            SensorStateClass(state_class) if state_class is not None else None
+        )
         self._attr_icon = self._description.get("icon")
-        self._configure_parameter_enum(param_key, self._language)
+        self._enum_labels = self._description.get("enum")
+        if self._enum_labels is not None:
+            # Multiple wire values can share a label, but HA options must be unique.
+            self._attr_options = list(
+                dict.fromkeys(
+                    labels.get(self._language, labels["en"])
+                    for labels in self._enum_labels.values()
+                )
+            )
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_state_class = None
 
         if self._sensor_type == "error":
             self._attr_device_class = SensorDeviceClass.ENUM
             self._attr_state_class = None
-            self._attr_options = list(dict.fromkeys(
-                ["OK"] + [err[self._language] for err in self._definitions.error_codes.values()]
-            ))
+            self._attr_options = list(
+                dict.fromkeys(
+                    ["OK"]
+                    + [
+                        err[self._language]
+                        for err in self._definitions.error_codes.values()
+                    ]
+                )
+            )
 
     @property
     def native_value(self) -> float | int | str | None:
@@ -262,10 +279,23 @@ class HargassnerParameterSensor(HargassnerBaseSensor):
         param_data = _get_param_data(self.coordinator.data, self._param_key)
         if param_data:
             value = param_data.get("value")
-            if value is not None and self._enum_labels is not None:
-                return self._parameter_enum_value(value)
+            enum_labels = self._enum_labels
+            if value is not None and enum_labels is not None:
+                return self._parameter_enum_value(value, enum_labels)
             return value
         return None
+
+    def _parameter_enum_value(
+        self, value: Any, enum_labels: dict[int, dict[str, str]]
+    ) -> str:
+        """Translate a wire value, retaining unknown states as valid enum options."""
+        labels = enum_labels.get(value, {})
+        fallback = "Unbekannt" if self._language == "de" else "Unknown"
+        label = labels.get(self._language, labels.get("en", fallback))
+        options = self._attr_options
+        if options is not None and label not in options:
+            options.append(label)
+        return label
 
     def _error_value(self) -> str:
         """Translate the selected error parameter and keep unknown options local."""
@@ -278,9 +308,12 @@ class HargassnerParameterSensor(HargassnerBaseSensor):
         labels = self._definitions.error_codes.get(error_code)
         if labels:
             return labels[self._language]
-        label = f"Fehler {error_code}" if self._language == "de" else f"Error {error_code}"
-        if label not in self._attr_options:
-            self._attr_options.append(label)
+        label = (
+            f"Fehler {error_code}" if self._language == "de" else f"Error {error_code}"
+        )
+        options = self._attr_options
+        if options is not None and label not in options:
+            options.append(label)
         return label
 
     @property
@@ -306,8 +339,9 @@ class HargassnerParameterSensor(HargassnerBaseSensor):
         if self._sensor_type == "error" and self.native_value == "OK":
             return self._description.get("ok_icon", self._attr_icon)
         param_data = _get_param_data(self.coordinator.data, self._param_key)
-        if self._enum_labels is not None and param_data:
-            labels = self._enum_labels.get(param_data.get("value"), {})
+        value = param_data.get("value") if param_data else None
+        if self._enum_labels is not None and value is not None:
+            labels = self._enum_labels.get(value, {})
             return labels.get("icon", self._attr_icon)
         return self._attr_icon
 
@@ -325,7 +359,9 @@ class HargassnerStateSensor(HargassnerParameterSensor):
         definitions: FirmwareDefinitions | None = None,
     ) -> None:
         """Reuse generic parameter behavior with the declared dedicated entity ID."""
-        super().__init__(coordinator, entry, param_key, language=language, definitions=definitions)
+        super().__init__(
+            coordinator, entry, param_key, language=language, definitions=definitions
+        )
         suffix = self._description.get("entity_id_suffix", f"{param_key}_state")
         self._attr_unique_id = f"{entry.entry_id}_{suffix}"
 
@@ -343,7 +379,9 @@ class HargassnerErrorSensor(HargassnerParameterSensor):
         definitions: FirmwareDefinitions | None = None,
     ) -> None:
         """Reuse declared error handling and optional dedicated translated names."""
-        super().__init__(coordinator, entry, param_key, language=language, definitions=definitions)
+        super().__init__(
+            coordinator, entry, param_key, language=language, definitions=definitions
+        )
         names = self._description.get("sensor_name", {})
         self._attr_name = names.get(self._language, names.get("en", self._attr_name))
         suffix = self._description.get("entity_id_suffix", f"{param_key}_operation")
@@ -382,7 +420,9 @@ class HargassnerEnergySensor(HargassnerBaseSensor):
                 pellets_kg = float(pellet_data.get("value", 0))
 
                 # Get configuration values
-                pellet_energy = self._entry.data.get(CONF_PELLET_ENERGY, DEFAULT_PELLET_ENERGY)
+                pellet_energy = self._entry.data.get(
+                    CONF_PELLET_ENERGY, DEFAULT_PELLET_ENERGY
+                )
                 efficiency = self._entry.data.get(CONF_EFFICIENCY, DEFAULT_EFFICIENCY)
 
                 # Calculate: kg * kWh/kg * efficiency%

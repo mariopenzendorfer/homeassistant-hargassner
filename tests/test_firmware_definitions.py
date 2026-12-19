@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import sys
 from dataclasses import replace
+from enum import StrEnum
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -57,9 +58,25 @@ def sensor_module(monkeypatch):
     add_module("homeassistant.helpers")
     add_module(
         "homeassistant.components.sensor",
-        SensorEntity=type("SensorEntity", (), {"_attr_device_class": None, "_attr_state_class": None}),
-        SensorDeviceClass=SimpleNamespace(TEMPERATURE="temperature", CURRENT="current", PRESSURE="pressure", ENUM="enum", ENERGY="energy"),
-        SensorStateClass=SimpleNamespace(MEASUREMENT="measurement", TOTAL="total", TOTAL_INCREASING="total_increasing"),
+        SensorEntity=type(
+            "SensorEntity", (),
+            {
+                "_attr_device_class": None,
+                "_attr_state_class": None,
+                "unique_id": property(lambda entity: entity._attr_unique_id),
+            },
+        ),
+        SensorDeviceClass=StrEnum(
+            "SensorDeviceClass",
+            {
+                "TEMPERATURE": "temperature", "CURRENT": "current",
+                "PRESSURE": "pressure", "ENUM": "enum", "ENERGY": "energy",
+            },
+        ),
+        SensorStateClass=StrEnum(
+            "SensorStateClass",
+            {"MEASUREMENT": "measurement", "TOTAL": "total", "TOTAL_INCREASING": "total_increasing"},
+        ),
     )
     add_module("homeassistant.config_entries", ConfigEntry=object)
     add_module(
@@ -96,7 +113,9 @@ def boiler_context(firmware="V10_2HAR_n2", language="EN", sensor_set="FULL"):
     coordinator = SimpleNamespace(
         data={"ZK": {"value": 42}, "TK": {"value": 62.5, "unit": "°C"},
               "TVL_1": {"value": 3, "unit": "°C"}, "Störungs Nr": {"value": 1}},
-        telnet_client=SimpleNamespace(_parser=parser),
+        telnet_client=SimpleNamespace(
+            _parser=parser, parameter_names=tuple(p.name for p in parser.parameters),
+        ),
     )
     return entry, coordinator
 
@@ -386,7 +405,7 @@ def test_removing_enum_restores_raw_parameter(sensor_module, custom_profile):
     assert sensor.native_value == 3
     assert sensor.native_unit_of_measurement == "°C"
     assert sensor._attr_device_class == "temperature"
-    assert sensor._attr_state_class == "measurement"
+    assert sensor._attr_state_class is sensor_module.SensorStateClass.MEASUREMENT
 
 
 @pytest.mark.parametrize("sensor_set", ["STANDARD", "FULL"])

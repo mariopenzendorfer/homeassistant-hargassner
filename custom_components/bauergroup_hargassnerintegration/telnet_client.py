@@ -1,4 +1,5 @@
 """Thread-safe telnet client for Hargassner boiler."""
+
 from __future__ import annotations
 
 import asyncio
@@ -134,13 +135,17 @@ class HargassnerTelnetClient:
                 # Check for stale data (no data received for too long)
                 # The boiler sends data every few seconds when powered on
                 if self._last_update:
-                    time_since_update = (datetime.now() - self._last_update).total_seconds()
+                    time_since_update = (
+                        datetime.now() - self._last_update
+                    ).total_seconds()
                     if time_since_update > TELNET_DATA_STALENESS_TIMEOUT:
                         _LOGGER.warning(
                             "No data received for %.1f seconds, reconnecting",
                             time_since_update,
                         )
-                        self._stats["last_error"] = f"Data stale for {time_since_update:.1f}s"
+                        self._stats["last_error"] = (
+                            f"Data stale for {time_since_update:.1f}s"
+                        )
                         await self._close_connection()
                         await asyncio.sleep(TELNET_RECONNECT_DELAY)
                         continue
@@ -167,7 +172,7 @@ class HargassnerTelnetClient:
                                 await self._process_data(line)
 
                     except asyncio.TimeoutError:
-                        # Timeout is normal, just continue - staleness check handles dead connections
+                        # The staleness check handles dead connections.
                         continue
 
             except OSError as err:
@@ -213,18 +218,25 @@ class HargassnerTelnetClient:
             # Only count as reconnection if we had a previous connection
             if self._stats["reconnections"] > 0 or self._stats["messages_received"] > 0:
                 self._stats["reconnections"] += 1
-                _LOGGER.info("Reconnected to boiler (reconnection #%d)", self._stats["reconnections"])
+                _LOGGER.info(
+                    "Reconnected to boiler (reconnection #%d)",
+                    self._stats["reconnections"],
+                )
             else:
                 _LOGGER.debug("Initial connection to boiler established")
 
         except asyncio.TimeoutError as err:
             _LOGGER.error("Connection timeout: %s", err)
             self._stats["last_error"] = f"Connection timeout: {err}"
-            raise HargassnerTimeoutError(f"Connection to {self._host}:{self._port} timed out") from err
+            raise HargassnerTimeoutError(
+                f"Connection to {self._host}:{self._port} timed out"
+            ) from err
         except OSError as err:
             _LOGGER.error("Failed to connect: %s", err)
             self._stats["last_error"] = f"Connection failed: {err}"
-            raise HargassnerConnectionError(f"Failed to connect to {self._host}:{self._port}: {err}") from err
+            raise HargassnerConnectionError(
+                f"Failed to connect to {self._host}:{self._port}: {err}"
+            ) from err
 
     async def _close_connection(self) -> None:
         """Close the telnet connection."""
@@ -279,7 +291,9 @@ class HargassnerTelnetClient:
                 # Parse message
                 try:
                     parsed_data = self._parser.parse_message(line)
-                    self._stats["last_message_length"] = self._parser.last_message_length
+                    self._stats["last_message_length"] = (
+                        self._parser.last_message_length
+                    )
 
                     if parsed_data:
                         # Store data
@@ -316,7 +330,9 @@ class HargassnerTelnetClient:
         async with self._data_lock:
             return self._latest_data.copy()
 
-    def register_callback(self, callback: Callable[[dict[str, ParameterData]], None]) -> None:
+    def register_callback(
+        self, callback: Callable[[dict[str, ParameterData]], None]
+    ) -> None:
         """Register a callback for new data.
 
         Args:
@@ -325,7 +341,9 @@ class HargassnerTelnetClient:
         if callback not in self._data_callbacks:
             self._data_callbacks.append(callback)
 
-    def unregister_callback(self, callback: Callable[[dict[str, ParameterData]], None]) -> None:
+    def unregister_callback(
+        self, callback: Callable[[dict[str, ParameterData]], None]
+    ) -> None:
         """Unregister a data callback.
 
         Args:
@@ -386,3 +404,8 @@ class HargassnerTelnetClient:
     def expected_message_length(self) -> int:
         """Return expected message length for current firmware."""
         return self._parser.expected_length
+
+    @property
+    def parameter_names(self) -> tuple[str, ...]:
+        """Return wire parameter names in the order defined by the firmware."""
+        return tuple(parameter.name for parameter in self._parser.parameters)

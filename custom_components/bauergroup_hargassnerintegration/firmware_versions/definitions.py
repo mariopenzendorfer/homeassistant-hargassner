@@ -16,6 +16,8 @@ class FirmwareDefinitions:
     profiles into independent tables and entity option lists remain local.
     """
 
-    parameter_descriptions: dict[str, ParameterDescription] = field(default_factory=dict)
+    parameter_descriptions: dict[str, ParameterDescription] = field(
+        default_factory=dict
+    )
     error_codes: dict[str, dict[str, str]] = field(default_factory=dict)
     display_name: str | None = None

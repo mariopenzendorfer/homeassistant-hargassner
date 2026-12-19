@@ -1,4 +1,5 @@
 """The Hargassner Pellet Boiler integration."""
+
 from __future__ import annotations
 
 import logging
@@ -62,9 +63,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Unload platforms
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        coordinator: HargassnerDataUpdateCoordinator | None = hass.data.get(DOMAIN, {}).pop(
-            entry.entry_id, None
-        )
+        coordinator: HargassnerDataUpdateCoordinator | None = hass.data.get(
+            DOMAIN, {}
+        ).pop(entry.entry_id, None)
         if coordinator is not None:
             await coordinator.telnet_client.async_stop()
 

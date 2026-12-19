@@ -124,7 +124,7 @@ PARAMETER_DESCRIPTIONS: Final[dict[str, ParameterDescription]] = {
         "state_class": None,
         "sensor_type": "boiler_state",
         "entity_id_suffix": "pk_state",
-        "icon": "mdi:fireplace-off"
+        "icon": "mdi:fireplace-off",
     },
     "O2": {
         "en": "HV O2",
@@ -241,4 +241,6 @@ PARAMETER_DESCRIPTIONS: Final[dict[str, ParameterDescription]] = {
 # Notification 309 (Nachlegen) already matches the default error translation.
 ERROR_CODES: Final[dict[str, dict[str, str]]] = {}
 
-DEFINITIONS: Final = FirmwareDefinitions(PARAMETER_DESCRIPTIONS, ERROR_CODES, DISPLAY_NAME)
+DEFINITIONS: Final = FirmwareDefinitions(
+    PARAMETER_DESCRIPTIONS, ERROR_CODES, DISPLAY_NAME
+)

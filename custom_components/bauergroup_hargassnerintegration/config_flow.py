@@ -1,16 +1,16 @@
 """Config flow for Hargassner Pellet Boiler integration."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -36,14 +36,16 @@ from .exceptions import (
 from .firmware_versions import get_firmware_display_name
 from .telnet_client import HargassnerTelnetClient
 
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigFlowResult
+
 _LOGGER = logging.getLogger(__name__)
 
 
-async def validate_connection(hass: HomeAssistant, host: str, firmware: str) -> bool:
+async def validate_connection(host: str, firmware: str) -> bool:
     """Validate that we can connect to the boiler.
 
     Args:
-        hass: Home Assistant instance
         host: Boiler IP address or hostname
         firmware: Firmware version
 
@@ -75,7 +77,7 @@ class HargassnerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
 
@@ -87,7 +89,6 @@ class HargassnerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # Test connection
             try:
                 await validate_connection(
-                    self.hass,
                     user_input[CONF_HOST],
                     user_input[CONF_FIRMWARE],
                 )
@@ -124,9 +125,9 @@ class HargassnerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(CONF_SENSOR_SET, default=SENSOR_SET_STANDARD): vol.In(
                     [SENSOR_SET_STANDARD, SENSOR_SET_FULL]
                 ),
-                vol.Optional(CONF_PELLET_ENERGY, default=DEFAULT_PELLET_ENERGY): vol.All(
-                    vol.Coerce(float), vol.Range(min=3.0, max=6.0)
-                ),
+                vol.Optional(
+                    CONF_PELLET_ENERGY, default=DEFAULT_PELLET_ENERGY
+                ): vol.All(vol.Coerce(float), vol.Range(min=3.0, max=6.0)),
                 vol.Optional(CONF_EFFICIENCY, default=DEFAULT_EFFICIENCY): vol.All(
                     vol.Coerce(int), vol.Range(min=50, max=100)
                 ),
@@ -153,13 +154,12 @@ class HargassnerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage options."""
         if user_input is not None:
             # Update entry.data with new options (options alone won't reload sensors)
             self.hass.config_entries.async_update_entry(
-                self.config_entry,
-                data={**self.config_entry.data, **user_input}
+                self.config_entry, data={**self.config_entry.data, **user_input}
             )
             return self.async_create_entry(title="", data=user_input)
 
@@ -190,9 +190,9 @@ class HargassnerOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_SENSOR_SET, default=current_sensor_set): vol.In(
                     [SENSOR_SET_STANDARD, SENSOR_SET_FULL]
                 ),
-                vol.Optional(CONF_PELLET_ENERGY, default=current_pellet_energy): vol.All(
-                    vol.Coerce(float), vol.Range(min=3.0, max=6.0)
-                ),
+                vol.Optional(
+                    CONF_PELLET_ENERGY, default=current_pellet_energy
+                ): vol.All(vol.Coerce(float), vol.Range(min=3.0, max=6.0)),
                 vol.Optional(CONF_EFFICIENCY, default=current_efficiency): vol.All(
                     vol.Coerce(int), vol.Range(min=50, max=100)
                 ),

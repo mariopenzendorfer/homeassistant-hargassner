@@ -1,4 +1,5 @@
 """Data update coordinator for Hargassner Pellet Boiler."""
+
 from __future__ import annotations
 
 import logging
@@ -102,8 +103,8 @@ class HargassnerDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Returns:
             Dictionary with latest boiler data
         """
-        # Return cached data with updated connection info
-        data = await self.telnet_client.get_latest_data()
+        # The client returns a copy; coordinator snapshots also carry metadata.
+        data: dict[str, Any] = await self.telnet_client.get_latest_data()
 
         if data:
             data["_connection"] = {
@@ -112,4 +113,4 @@ class HargassnerDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "statistics": self.telnet_client.statistics,
             }
 
-        return data or {}
+        return data

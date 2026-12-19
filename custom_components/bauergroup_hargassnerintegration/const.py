@@ -1,4 +1,5 @@
 """Constants for the Hargassner Integration."""
+
 from typing import Final
 
 # Integration domain
@@ -25,7 +26,9 @@ TELNET_PORT: Final = 23
 TELNET_TIMEOUT: Final = 10.0
 TELNET_RECONNECT_DELAY: Final = 5.0
 TELNET_BUFFER_SIZE: Final = 65536
-TELNET_DATA_STALENESS_TIMEOUT: Final = 60.0  # Reconnect if no data for this many seconds
+TELNET_DATA_STALENESS_TIMEOUT: Final = (
+    60.0  # Reconnect if no data for this many seconds
+)
 
 # Firmware versions
 # IMPORTANT: Keep this list in sync with FIRMWARE_TEMPLATES in firmware_templates.py
@@ -44,7 +47,7 @@ FIRMWARE_VERSIONS: Final = [
     "V14_0d",  # HSV/CL 9-60KW (Issue #14)
     "V40_0HAR_az15",  # Nano 65
     "V14_1HAR_q_nano2_zuspuf_aup3",  # Nano.2(.3) 15 + auxiliary buffer/AUP (Issue #17)
-    "V10_2HAR_n2", # Neo-HV 30 + Nano-PK 20
+    "V10_2HAR_n2",  # Neo-HV 30 + Nano-PK 20
 ]
 
 # Energy calculation defaults
